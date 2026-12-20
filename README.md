@@ -10,7 +10,6 @@ cd pc
 ```
 It will work on:
 - Arch Linux with KDE (confirmaded)
-- Arch Linux with Gnome
 - EndeavourOS
 - CachyOS
 - Manjaro KDE
