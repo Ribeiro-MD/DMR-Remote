@@ -19,6 +19,11 @@ It will work on:
   
   Probably work on every KDE Plasma SO.
 
+**Want it on your system?** Help is welcome:
+
+- [Port it to the Linux you use](https://github.com/Ribeiro-MD/DMR-Remote/issues/6)
+- [Challenge: bring it to Windows](https://github.com/Ribeiro-MD/DMR-Remote/issues/1)
+
 
 
 Open **DMR Remote** from the KDE menu or the desktop shortcut. It only shares while the app is open.
