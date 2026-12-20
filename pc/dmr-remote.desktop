@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=DMR Remote
+Comment=Control your PC from your phone
+Comment[pt]=Controlar o PC pelo telemóvel
+Exec=python3 %h/.local/bin/dmr-remote.py
+Icon=dmr-remote
+Terminal=false
+Categories=Utility;Network;
+StartupWMClass=dmr-remote

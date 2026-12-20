@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="xterm.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #08090c; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  /* a margem de cima afasta as abas da barra de estado, onde o Android apanha os toques */
+  #tabs { display: flex; overflow-x: auto; margin-top: 12px; background: #1c2028; border-bottom: 1px solid #2a303b; }
+  #tabs button {
+    flex: 0 0 auto; height: 44px; margin: 0; padding: 0 14px;
+    background: none; border: none; border-right: 1px solid #2a303b;
+    color: #9ba3b2; font: 14px sans-serif;
+  }
+  #tabs button.cur { color: #fff; box-shadow: inset 0 -2px #6c9bff; }
+  #tabs button.close { padding: 0 12px; color: #9ba3b2; }
+  #tabs button.close.armed { background: #b3261e; color: #fff; }
+  #tabs .spacer { flex: 1; }
+  .badge { margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: #6c9bff; color: #101217; font-size: 10px; }
+  #claude {
+    display: none; align-items: center; gap: 8px; padding: 6px 10px;
+    background: #6c9bff; color: #101217; font: 13px sans-serif;
+  }
+  #claude.off { background: #2a303b; color: #e9ecf2; }
+  #claude span { flex: 1; }
+  #claude button, #ask button {
+    padding: 6px 12px; border: none; border-radius: 6px; background: #08090c; color: #fff; font: 13px sans-serif;
+  }
+  #ask {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(0, 0, 0, .6); font: 14px sans-serif; color: #e9ecf2; z-index: 10;
+  }
+  #ask > div { width: 85%; padding: 16px; border-radius: 12px; background: #1c2028; }
+  #ask pre { white-space: pre-wrap; word-break: break-all; padding: 10px; background: #08090c; color: #fff; border-radius: 6px; }
+  #ask .row { display: flex; justify-content: space-between; }
+  #ask button.ok { background: #f2f4f8; color: #101217; }
+  #term { flex: 1; min-height: 0; padding: 4px; }
+  #term.konsole { overflow: auto; }
+  #line { display: none; gap: 6px; padding: 6px; background: #1c2028; border-top: 1px solid #2a303b; }
+  #line input {
+    flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid #2a303b; border-radius: 6px;
+    background: #08090c; color: #fff; font: 15px monospace; outline: none;
+  }
+  #line button { padding: 0 14px; border: none; border-radius: 6px; background: #f2f4f8; color: #101217; font: 15px sans-serif; }
+  #keys { display: flex; overflow-x: auto; background: #1c2028; border-top: 1px solid #2a303b; }
+  #keys button {
+    flex: 0 0 auto; min-width: 44px; height: 40px; margin: 0; padding: 0 10px;
+    background: none; border: none; border-right: 1px solid #2a303b;
+    color: #e9ecf2; font: 15px monospace;
+  }
+  #keys button.on { background: #6c9bff; color: #101217; }
+  #status {
+    position: absolute; top: 64px; right: 8px; max-width: 80%; padding: 4px 10px; border-radius: 12px;
+    background: #2a303b; color: #e9ecf2; font: 12px sans-serif; display: none;
+  }
+</style>
+</head>
+<body>
+<div id="tabs"></div>
+<div id="claude"><span></span><button></button></div>
+<div id="ask"><div>
+  <div id="ask-title"></div>
+  <pre></pre>
+  <div class="row"><button>Deny</button><button class="ok">Approve</button></div>
+</div></div>
+<div id="term"></div>
+<div id="status"></div>
+<form id="line"><input autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+  placeholder="Type here and press Enter"><button>⏎</button></form>
+<div id="keys">
+  <button data-k="esc">Esc</button>
+  <button data-k="tab">Tab</button>
+  <button data-k="ctrl" id="ctrl">Ctrl</button>
+  <button data-k="up">↑</button>
+  <button data-k="down">↓</button>
+  <button data-k="left">←</button>
+  <button data-k="right">→</button>
+  <button data-k="cc">^C</button>
+  <button data-k="enter">⏎</button>
+  <button data-s="/">/</button>
+  <button data-s="-">-</button>
+  <button data-s="|">|</button>
+  <button data-s="~">~</button>
+  <button data-k="smaller">A-</button>
+  <button data-k="bigger">A+</button>
+</div>
+<script src="xterm.js"></script>
+<script src="addon-fit.js"></script>
+<script>
+const KEYS = {
+  esc: "\x1b", tab: "\t", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", left: "\x1b[D",
+  cc: "\x03", enter: "\r"
+};
+
+function savedFont() {
+  try { return Number(localStorage.getItem("fontSize")); } catch (e) { return 0; }
+}
+
+// o WebView pode carregar ainda sem altura e o 100% fica a 0 para sempre; usa a altura real
+function fixHeight() {
+  document.documentElement.style.height = document.body.style.height = innerHeight + "px";
+}
+addEventListener("resize", fixHeight);
+fixHeight();
+
+const term = new Terminal({
+  fontSize: savedFont() || 13,
+  fontFamily: "monospace",
+  cursorBlink: true,
+  scrollback: 5000,
+  theme: { background: "#08090c", cursor: "#6c9bff" }
+});
+const fit = new FitAddon.FitAddon();
+term.loadAddon(fit);
+term.open(document.getElementById("term"));
+fit.fit();
+
+let ws = null;
+let lang = "en";
+const tr = (en, pt) => lang === "pt" ? pt : en;
+// chamado pela app, antes do start() e quando se muda o idioma nas definicoes
+function setLang(code) {
+  lang = code;
+  lineIn.placeholder = tr("Type here and press Enter", "Escreve aqui e carrega Enter");
+  const [no, yes] = askBox.querySelectorAll("button");
+  no.textContent = tr("Deny", "Recusar");
+  yes.textContent = tr("Approve", "Aprovar");
+  drawTabs();
+  drawAsk();
+}
+// o WebSocket e aberto em Kotlin (OkHttp com pinning do certificado do PC): a WebView recusa certificados
+// autoassinados em wss://. Este objeto imita o WebSocket do browser para o resto do codigo nao mudar.
+const sockets = {};
+function nativeSocket(query) {
+  const s = { readyState: 0, onopen: null, onmessage: null, onclose: null };
+  s.send = d => Android.wsSend(s.id, d);
+  s.close = () => { s.readyState = 3; delete sockets[s.id]; Android.wsClose(s.id); };
+  s.id = Android.wsOpen(query);
+  sockets[s.id] = s;
+  return s;
+}
+function wsEvent(id, type, data) {
+  const s = sockets[id];
+  if (!s) return;
+  if (type === "open") { s.readyState = 1; if (s.onopen) s.onopen(); }
+  else if (type === "message") { if (s.onmessage) s.onmessage({ data }); }
+  else { s.readyState = 3; delete sockets[id]; if (s.onclose) s.onclose(); }
+}
+let ctrl = false;
+const status = document.getElementById("status");
+
+function showStatus(text) {
+  status.textContent = text;
+  status.style.display = text ? "block" : "none";
+}
+
+let terms = [];
+let cur = 0;
+let closeArmed = false;
+let konsole = false;
+let statusTimer = null;
+const tabs = document.getElementById("tabs");
+
+function savedTerm() {
+  try { return localStorage.getItem("term") || ""; } catch (e) { return ""; }
+}
+
+// ecra de uma aba do Konsole: texto simples, no tamanho que o Konsole tem
+function drawScreen(m) {
+  if (!konsole) return;
+  if (term.cols !== m.cols || term.rows !== m.rows) term.resize(m.cols, m.rows);
+  term.write("\x1b[H" + m.d.map(l => l + "\x1b[K").join("\r\n") + "\x1b[J");
+}
+
+function flash(text) {
+  showStatus(text);
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => showStatus(""), 5000);
+}
+
+function msg(m) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
+}
+
+function send(data) { msg({ t: "i", d: data }); }
+
+function connect() {
+  if (ws) { ws.onclose = null; ws.close(); }
+  showStatus(tr("Connecting…", "A ligar…"));
+  ws = nativeSocket(`cols=${term.cols}&rows=${term.rows}&id=${encodeURIComponent(cur || savedTerm())}`);
+  ws.onopen = () => { showStatus(""); asks = []; drawAsk(); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.t === "o") term.write(m.d);
+    else if (m.t === "screen") drawScreen(m);
+    else if (m.t === "err") flash(m.d);
+    else if (m.t === "attach") {
+      cur = m.id;
+      try { localStorage.setItem("term", cur); } catch (e) {}
+      konsole = !!m.konsole;
+      document.getElementById("term").classList.toggle("konsole", konsole);
+      line.style.display = konsole ? "flex" : "none";
+      term.options.disableStdin = konsole;
+      term.reset();
+      if (konsole) term.write("\x1b[?25l");
+      else { fit.fit(); term.write(m.d); }
+      drawTabs();
+    } else if (m.t === "list") {
+      terms = m.terms;
+      drawTabs();
+    } else if (m.t === "ask") {
+      asks.push(m);
+      drawAsk();
+      if (navigator.vibrate) navigator.vibrate(300);
+    } else if (m.t === "answered") {
+      asks = asks.filter(a => a.id !== m.id);
+      drawAsk();
+    }
+  };
+  ws.onclose = () => {
+    showStatus(tr("Disconnected, trying again…", "Desligado — a tentar outra vez…"));
+    setTimeout(connect, 3000);
+  };
+}
+
+function tabButton(text, cls, onTap) {
+  const b = document.createElement("button");
+  b.textContent = text;
+  if (cls) b.className = cls;
+  b.addEventListener("pointerdown", e => { e.preventDefault(); onTap(); });
+  tabs.appendChild(b);
+  return b;
+}
+
+function drawTabs() {
+  tabs.textContent = "";
+  terms.forEach(({ id, name, claude }) => {
+    const b = tabButton(name.length > 28 ? name.slice(0, 27) + "…" : name, id === cur ? "cur" : "", () => {
+      closeArmed = false;
+      if (id !== cur) msg({ t: "attach", id });
+      else drawTabs();
+    });
+    if (claude) {
+      const badge = b.appendChild(document.createElement("span"));
+      badge.className = "badge";
+      badge.textContent = "Claude";
+    }
+  });
+  tabButton("+", "", newSession);
+  tabs.appendChild(document.createElement("div")).className = "spacer";
+  // dois toques para fechar, para nao matar nada sem querer
+  tabButton(closeArmed ? tr("Close?", "Fechar?") : "×", "close" + (closeArmed ? " armed" : ""), () => {
+    if (closeArmed) msg({ t: "close", id: cur });
+    closeArmed = !closeArmed;
+    drawTabs();
+  });
+  const sel = tabs.querySelector(".cur");
+  if (sel) sel.scrollIntoView({ inline: "nearest" });
+  drawClaude();
+}
+
+const claudeBar = document.getElementById("claude");
+const askBox = document.getElementById("ask");
+let asks = [];
+
+function drawClaude() {
+  const t = terms.find(x => x.id === cur);
+  const show = t && (t.claude || t.blocked);
+  claudeBar.style.display = show ? "flex" : "none";
+  if (!show) return;
+  claudeBar.classList.toggle("off", t.blocked);
+  claudeBar.querySelector("span").textContent = t.blocked
+    ? tr("You took control of this console from Claude", "Tiraste o controlo ao Claude nesta consola")
+    : tr("Claude is in control", "Claude a controlar");
+  const b = claudeBar.querySelector("button");
+  b.textContent = t.blocked ? tr("Give back", "Devolver") : tr("Take control", "Tirar controlo");
+  b.onclick = () => msg({ t: "block", id: cur, on: !t.blocked });
+}
+
+function drawAsk() {
+  const a = asks[0];
+  askBox.style.display = a ? "flex" : "none";
+  if (!a) return;
+  document.getElementById("ask-title").textContent = tr("Claude wants to run in console ", "O Claude quer correr na consola ") + a.term + ":";
+  askBox.querySelector("pre").textContent = a.d;
+  const [no, yes] = askBox.querySelectorAll("button");
+  no.onclick = () => msg({ t: "answer", id: a.id, ok: false });
+  yes.onclick = () => msg({ t: "answer", id: a.id, ok: true });
+}
+
+// chamado pela app
+function start() { cur = ""; connect(); }
+function newSession() { closeArmed = false; msg({ t: "new" }); }
+function openConsole(kind) { closeArmed = false; msg({ t: "open", kind }); }
+
+term.onData(data => {
+  if (ctrl && data.length === 1) {
+    const c = data.toUpperCase().charCodeAt(0);
+    if (c >= 64 && c <= 95) data = String.fromCharCode(c - 64);
+    setCtrl(false);
+  }
+  send(data);
+});
+
+function setCtrl(on) {
+  ctrl = on;
+  document.getElementById("ctrl").classList.toggle("on", on);
+}
+
+function setFont(size) {
+  term.options.fontSize = size;
+  try { localStorage.setItem("fontSize", size); } catch (e) {}
+  if (!konsole) fit.fit();
+}
+
+document.querySelectorAll("#keys button").forEach(b => {
+  // pointerdown + preventDefault para o teclado nao fechar
+  b.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    const k = b.dataset.k;
+    if (b.dataset.s) send(b.dataset.s);
+    else if (k === "ctrl") setCtrl(!ctrl);
+    else if (k === "smaller") setFont(Math.max(8, term.options.fontSize - 1));
+    else if (k === "bigger") setFont(Math.min(24, term.options.fontSize + 1));
+    else send(KEYS[k]);
+  });
+});
+
+// no Konsole nao ha forma de saber onde esta o cursor, por isso escreve-se numa caixa a parte
+const line = document.getElementById("line");
+const lineIn = line.querySelector("input");
+line.addEventListener("submit", e => {
+  e.preventDefault();
+  if (lineIn.value) send(lineIn.value);
+  // o Enter vai em separado para apps como o Claude Code nao o tratarem como parte de um paste
+  setTimeout(() => send("\r"), 80);
+  lineIn.value = "";
+});
+lineIn.addEventListener("input", () => {
+  if (!ctrl || lineIn.value.length !== 1) return;
+  const c = lineIn.value.toUpperCase().charCodeAt(0);
+  if (c >= 64 && c <= 95) send(String.fromCharCode(c - 64));
+  lineIn.value = "";
+  setCtrl(false);
+});
+document.getElementById("term").addEventListener("click", () => { if (konsole) lineIn.focus(); });
+
+new ResizeObserver(() => { if (!konsole) fit.fit(); }).observe(document.getElementById("term"));
+term.onResize(({ cols, rows }) => { if (!konsole) msg({ t: "r", c: cols, r: rows }); });
+</script>
+</body>
+</html>

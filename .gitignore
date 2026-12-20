@@ -1,0 +1,9 @@
+.gradle/
+build/
+Android/app/build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+__pycache__/
+graphify-out/
