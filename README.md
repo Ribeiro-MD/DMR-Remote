@@ -30,7 +30,7 @@ Open **DMR Remote** from the KDE menu or the desktop shortcut. It only shares wh
 
 ## Android
 
-**[Download the APK](https://www.mediafire.com/file/pva5xr47bnmnws7/DMR-Remote-1.3.2.apk/file)** (version 1.3.2, MediaFire, 16 MB, Android 8 or newer)
+**[Download the APK](https://github.com/Ribeiro-MD/DMR-Remote/releases/download/v1.3.2/DMR-Remote-1.3.2.apk)** (version 1.3.2, 16 MB, Android 8 or newer)
 
 SHA-256, to check the file:
 
