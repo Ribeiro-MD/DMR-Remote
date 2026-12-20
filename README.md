@@ -9,15 +9,15 @@ cd pc
 ./install.sh
 ```
 It will work on:
-- Arch Linux with KDE (confirmaded)
+- Arch Linux with KDE (confirmed)
 - EndeavourOS
 - CachyOS
 - Manjaro KDE
-- Garuda Linux (edições KDE)
+- Garuda Linux (KDE editions)
 - ArcoLinux
 - BigLinux
-  
-  Probably work on every KDE Plasma SO.
+
+It will probably work on any Arch-based distro with KDE Plasma 6.
 
 **Want it on your system?** Help is welcome:
 
